@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Lilac Night</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+  html, body {
+    width: 100%;
+    height: 100%;
+    background-color: #05040a;
+    overflow: hidden;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    color: #e9d8fd;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  canvas#ascii {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: crosshair;
+  }
+
+  /* Bottom console + pill wave player */
+  .bottom-dock {
+    position: fixed;
+    left: 50%;
+    bottom: 18px;
+    transform: translateX(-50%);
+    width: min(440px, calc(100vw - 24px));
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    z-index: 20;
+  }
+
+  .pill-player {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 18px 10px 12px;
+    background: rgba(14, 10, 28, 0.78);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(192, 132, 252, 0.28);
+    border-radius: 999px;
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.75), 0 0 22px rgba(147, 51, 234, 0.16);
+    transition: transform 0.2s ease, border-color 0.2s ease;
+  }
+  .pill-player:hover {
+    border-color: rgba(192, 132, 252, 0.48);
+  }
+  .pill-play-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    border: none;
+    background: #1c1530;
+    box-shadow: inset 0 0 0 1px rgba(192, 132, 252, 0.35), 0 4px 12px rgba(0, 0, 0, 0.45);
+    color: #f3e8ff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: transform 0.15s ease, background 0.2s ease;
+  }
+  .pill-play-btn:active {
+    transform: scale(0.93);
+  }
+  .pill-play-btn svg {
+    width: 14px;
+    height: 14px;
+    fill: currentColor;
+  }
+
+  .wave-wrap {
+    flex: 1;
+    min-width: 0;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+  }
+  canvas#waveCanvas {
+    width: 100%;
+    height: 32px;
+    display: block;
+  }
+
+  .pill-meta {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    flex-shrink: 0;
+    text-align: left;
+    min-width: 96px;
+  }
+  .pill-title {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    color: #f3e8ff;
+    line-height: 1.2;
+  }
+  .pill-status {
+    font-size: 9.5px;
+    letter-spacing: 0.12em;
+    color: rgba(216, 180, 254, 0.62);
+    margin-top: 3px;
+    text-transform: uppercase;
+  }
+
+  .console-wrap {
+    background: rgba(11, 8, 22, 0.78);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(168, 85, 247, 0.28);
+    border-radius: 14px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.75);
+    overflow: hidden;
+    transition: all 0.25s ease;
+  }
+  .console-wrap.minimized .console-body,
+  .console-wrap.minimized .console-input-row {
+    display: none;
+  }
+  .console-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 14px;
+    background: rgba(168, 85, 247, 0.10);
+    border-bottom: 1px solid rgba(168, 85, 247, 0.16);
+    font-size: 10.5px;
+    letter-spacing: 0.08em;
+    color: #d8b4fe;
+  }
+  .console-wrap.minimized .console-header {
+    border-bottom: none;
+  }
+  .dots {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #3b2354;
+  }
+  .dot.active {
+    background: #c084fc;
+    box-shadow: 0 0 8px #c084fc;
+  }
+  .btn-mini {
+    background: rgba(168, 85, 247, 0.12);
+    border: 1px solid rgba(192, 132, 252, 0.3);
+    color: #e9d5ff;
+    font-family: inherit;
+    font-size: 9.5px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+  .console-body {
+    padding: 7px 14px 3px;
+    max-height: 68px;
+    overflow-y: auto;
+    font-size: 11px;
+    line-height: 1.45;
+    color: #ddd6fe;
+  }
+  .log-line {
+    margin-bottom: 2px;
+    word-break: break-word;
+  }
+  .log-line .prefix {
+    color: #c084fc;
+    margin-right: 6px;
+    font-weight: bold;
+  }
+  .log-line.accent {
+    color: #e879f9;
+  }
+  .console-input-row {
+    display: flex;
+    align-items: center;
+    padding: 4px 14px 8px;
+    gap: 8px;
+  }
+  .prompt-sign {
+    color: #c084fc;
+    font-size: 11px;
+    font-weight: bold;
+  }
+  #cmd-input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: #faf5ff;
+    font-family: inherit;
+    font-size: 11.5px;
+    caret-color: #c084fc;
+  }
+  #cmd-input::placeholder {
+    color: rgba(221, 214, 254, 0.35);
+  }
+</style>
+</head>
+<body>
+
+<canvas id="ascii"></canvas>
+
+<div class="bottom-dock">
+  <div class="pill-player" id="pillPlayer">
+    <button class="pill-play-btn" id="btnPlay" aria-label="Play or Pause">
+      <svg id="iconPlay" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+      <svg id="iconPause" viewBox="0 0 24 24" style="display:none"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
+    </button>
+    <div class="wave-wrap" id="waveWrap">
+      <canvas id="waveCanvas"></canvas>
+    </div>
+    <div class="pill-meta">
+      <div class="pill-title" id="trackTitle">? ? ?</div>
+      <div class="pill-status" id="trackStatus">НАЖМИ НА ЭКРАН</div>
+    </div>
+  </div>
+
+  <div class="console-wrap minimized" id="consoleWrap">
+    <div class="console-header">
+      <div class="dots">
+        <span class="dot active"></span>
+        <span>SYRINGA_VULGARIS.SH</span>
+      </div>
+      <button class="btn-mini" id="btnToggle">console</button>
+    </div>
+    <div class="console-body" id="consoleLog"></div>
+    <div class="console-input-row">
+      <span class="prompt-sign">&gt;</span>
+      <input type="text" id="cmd-input" autocomplete="off" spellcheck="false" placeholder="напиши что-нибудь...">
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const VIDEO_URL = "https://files.catbox.moe/4tasea.mp4";
+  const AUDIO_URL = "https://files.catbox.moe/ycfpv1.mp3";
+
+  const RAMP = " .:-=+*#%@";
+  const RAMP_LEN = RAMP.length;
+
+  const canvas = document.getElementById('ascii');
+  const ctx = canvas.getContext('2d', { alpha: false });
+
+  const bufCanvas = document.createElement('canvas');
+  const bCtx = bufCanvas.getContext('2d', { willReadFrequently: true });
+
+  // Hidden muted looping video
+  const video = document.createElement('video');
+  video.muted = true;
+  video.defaultMuted = true;
+  video.volume = 0;
+  video.loop = true;
+  video.autoplay = true;
+  video.playsInline = true;
+  video.preload = "auto";
+  video.setAttribute('muted', '');
+  video.setAttribute('autoplay', '');
+  video.setAttribute('playsinline', '');
+  video.setAttribute('webkit-playsinline', '');
+  video.setAttribute('loop', '');
+
+  // Audio player with smooth 3.8s fade-in
+  const audio = new Audio();
+  audio.src = AUDIO_URL;
+  audio.loop = true;
+  audio.preload = "auto";
+  audio.volume = 0;
+
+  const TARGET_VOLUME = 0.72;
+  const FADE_DURATION_MS = 3800;
+  let fadeAnimId = null;
+  let audioUnlocked = false;
+  let isPlaying = false;
+
+  const btnPlay = document.getElementById('btnPlay');
+  const iconPlay = document.getElementById('iconPlay');
+  const iconPause = document.getElementById('iconPause');
+  const trackStatusEl = document.getElementById('trackStatus');
+  const waveWrap = document.getElementById('waveWrap');
+  const waveCanvas = document.getElementById('waveCanvas');
+  const wCtx = waveCanvas.getContext('2d');
+
+  function updatePlayUI(playing) {
+    iconPlay.style.display = playing ? 'none' : 'block';
+    iconPause.style.display = playing ? 'block' : 'none';
+    trackStatusEl.textContent = playing ? 'ВОСПРОИЗВЕДЕНИЕ' : 'НАЖМИ НА ЭКРАН';
+  }
+
+  function fadeAudioTo(targetVol, durationMs, onComplete) {
+    if (fadeAnimId) cancelAnimationFrame(fadeAnimId);
+    const startVol = audio.volume;
+    const startTs = performance.now();
+
+    function step(now) {
+      const elapsed = now - startTs;
+      const p = Math.min(1, elapsed / durationMs);
+      const eased = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+      audio.volume = Math.max(0, Math.min(1, startVol + (targetVol - startVol) * eased));
+
+      if (p < 1) {
+        fadeAnimId = requestAnimationFrame(step);
+      } else {
+        fadeAnimId = null;
+        if (onComplete) onComplete();
+      }
+    }
+    fadeAnimId = requestAnimationFrame(step);
+  }
+
+  function startAudioSmooth() {
+    if (isPlaying) return;
+    audio.volume = 0;
+    audio.play().then(() => {
+      isPlaying = true;
+      audioUnlocked = true;
+      updatePlayUI(true);
+      fadeAudioTo(TARGET_VOLUME, FADE_DURATION_MS);
+    }).catch(() => {
+      updatePlayUI(false);
+    });
+  }
+
+  function toggleAudio() {
+    if (!isPlaying) {
+      startAudioSmooth();
+    } else {
+      isPlaying = false;
+      updatePlayUI(false);
+      fadeAudioTo(0, 650, () => {
+        if (!isPlaying) audio.pause();
+      });
+    }
+  }
+
+  btnPlay.addEventListener('click', (e) => {
+    e.stopPropagation();
+    audioUnlocked = true;
+    toggleAudio();
+  });
+
+  waveWrap.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    const rect = waveWrap.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    if (isFinite(audio.duration) && audio.duration > 0) {
+      audio.currentTime = ratio * audio.duration;
+    }
+    if (!isPlaying) {
+      startAudioSmooth();
+    }
+  });
+
+  function renderSmoothWave(now) {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const cssW = waveWrap.clientWidth;
+    const cssH = waveWrap.clientHeight;
+    if (cssW <= 0 || cssH <= 0) return;
+
+    const targetW = Math.round(cssW * dpr);
+    const targetH = Math.round(cssH * dpr);
+    if (waveCanvas.width !== targetW || waveCanvas.height !== targetH) {
+      waveCanvas.width = targetW;
+      waveCanvas.height = targetH;
+    }
+
+    wCtx.clearRect(0, 0, targetW, targetH);
+
+    const t = now / 1000;
+    const midY = targetH * 0.5;
+    const ampScale = isPlaying ? (0.55 + 0.45 * Math.min(1, audio.volume / TARGET_VOLUME)) : 0.14;
+    const maxAmp = targetH * 0.36 * ampScale;
+
+    const layers = [
+      { freq: 2.3, speed: 2.1, phase: 1.4, width: 1.1 * dpr, color: 'rgba(192, 132, 252, 0.22)', ampMul: 0.72 },
+      { freq: 3.1, speed: -1.7, phase: 0.5, width: 1.3 * dpr, color: 'rgba(216, 180, 254, 0.36)', ampMul: 0.85 },
+      { freq: 2.0, speed: 2.6, phase: 0.0, width: 1.85 * dpr, color: '#e9d5ff', ampMul: 1.0 }
+    ];
+
+    const steps = Math.max(60, Math.floor(cssW / 2));
+
+    for (let l = 0; l < layers.length; l++) {
+      const layer = layers[l];
+      wCtx.beginPath();
+      wCtx.lineWidth = layer.width;
+      wCtx.strokeStyle = layer.color;
+      wCtx.lineCap = 'round';
+
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps;
+        const x = u * targetW;
+        const envelope = Math.pow(Math.sin(u * Math.PI), 1.45);
+        const waveVal =
+          Math.sin(u * Math.PI * layer.freq * 2 - t * layer.speed + layer.phase) * 0.68 +
+          Math.sin(u * Math.PI * (layer.freq * 3.2) + t * (layer.speed * 1.3)) * 0.32;
+
+        const y = midY + waveVal * maxAmp * layer.ampMul * envelope;
+        if (i === 0) wCtx.moveTo(x, y);
+        else wCtx.lineTo(x, y);
+      }
+      wCtx.stroke();
+    }
+  }
+
+  let cssWidth = 0;
+  let cssHeight = 0;
+  let dpr = 1;
+  let cellW = 3; // Physical canvas pixels per ASCII column
+  let cellH = 4; // Physical canvas pixels per ASCII row
+  let cols = 0;
+  let rows = 0;
+
+  let videoReady = false;
+  let revealStartTime = null;
+  let pointer = { x: -9999, y: -9999, active: false };
+
+  let ambientPetals = [];
+  let curtainPetals = [];
+
+  function initAmbientPetals() {
+    ambientPetals = [];
+    const glyphs = ['*', '✦', '+', '·', "'", '✿'];
+    const count = Math.min(55, Math.max(24, Math.floor((cssWidth * cssHeight) / 15000)));
+
+    for (let i = 0; i < count; i++) {
+      ambientPetals.push({
+        x: Math.random() * cssWidth * dpr,
+        y: Math.random() * cssHeight * dpr,
+        vx: (-5 - Math.random() * 12) * dpr,
+        vy: (12 + Math.random() * 18) * dpr,
+        swayFreq: 0.9 + Math.random() * 1.4,
+        swayAmp: (10 + Math.random() * 20) * dpr,
+        phase: Math.random() * Math.PI * 2,
+        char: glyphs[Math.floor(Math.random() * glyphs.length)],
+        alpha: 0.35 + Math.random() * 0.55,
+        hueType: Math.random()
+      });
+    }
+  }
+
+  function initCurtainPetals() {
+    curtainPetals = [];
+    const glyphs = ['✿', '✦', '*', '❀', '+', '·', '✽'];
+    const count = Math.min(260, Math.max(130, Math.floor(cssWidth * 0.42)));
+    const physH = cssHeight * dpr;
+    const physW = cssWidth * dpr;
+
+    for (let i = 0; i < count; i++) {
+      const startY = (-20 - Math.random() * (cssHeight * 0.55)) * dpr;
+      curtainPetals.push({
+        x: Math.random() * physW,
+        y: startY,
+        vy: physH * (0.95 + Math.random() * 0.55),
+        vx: (-25 + Math.random() * 50) * dpr,
+        swayFreq: 3.5 + Math.random() * 3.0,
+        swayAmp: (12 + Math.random() * 22) * dpr,
+        phase: Math.random() * Math.PI * 2,
+        char: glyphs[Math.floor(Math.random() * glyphs.length)],
+        hueType: Math.random()
+      });
+    }
+  }
+
+  function resize() {
+    cssWidth = window.innerWidth;
+    cssHeight = window.innerHeight;
+    // Use Retina/HiDPI physical pixels (up to 2.5x) so mobile ASCII glyphs are razor-sharp and ultra-detailed!
+    dpr = Math.min(2.5, Math.max(1.5, window.devicePixelRatio || 1));
+
+    const physW = Math.round(cssWidth * dpr);
+    const physH = Math.round(cssHeight * dpr);
+    canvas.width = physW;
+    canvas.height = physH;
+
+    const isMobile = cssWidth < 640;
+    // Target ~135-160 columns on mobile phones instead of ~70, eliminating giant blocky pixels!
+    if (isMobile) {
+      const targetCols = 148;
+      cellW = Math.max(4, Math.floor(physW / targetCols));
+      cellH = Math.max(5, Math.round(cellW * 1.38));
+    } else {
+      cellW = Math.round(5.5 * dpr);
+      cellH = Math.round(7.5 * dpr);
+    }
+
+    cols = Math.ceil(physW / cellW);
+    rows = Math.ceil(physH / cellH);
+
+    bufCanvas.width = cols;
+    bufCanvas.height = rows;
+
+    initAmbientPetals();
+  }
+
+  function drawVideoCover() {
+    const vw = video.videoWidth;
+    const vh = video.videoHeight;
+    if (!vw || !vh) return false;
+
+    bCtx.fillStyle = '#05040a';
+    bCtx.fillRect(0, 0, cols, rows);
+
+    const vidAspect = vw / vh;
+    const screenAspect = (cols * cellW) / (rows * cellH);
+
+    let drawW, drawH, offsetX, offsetY;
+    if (screenAspect < vidAspect) {
+      drawH = rows;
+      drawW = rows * vidAspect;
+      offsetX = Math.max(cols - drawW, (cols - drawW) * 0.75);
+      offsetY = 0;
+    } else {
+      drawW = cols;
+      drawH = cols / vidAspect;
+      offsetX = 0;
+      offsetY = (rows - drawH) * 0.45;
+    }
+
+    bCtx.imageSmoothingEnabled = true;
+    bCtx.imageSmoothingQuality = 'high';
+    bCtx.drawImage(video, offsetX, offsetY, drawW, drawH);
+    return true;
+  }
+
+  function renderPetals(t, dt, curtainElapsed) {
+    const physW = canvas.width;
+    const physH = canvas.height;
+
+    if (curtainElapsed !== null && curtainElapsed < 2.2) {
+      const curtainFontPx = Math.max(12, Math.round(cellH * 2.1));
+      ctx.font = `bold ${curtainFontPx}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
+      for (let i = 0; i < curtainPetals.length; i++) {
+        const p = curtainPetals[i];
+        p.y += p.vy * dt;
+        p.x += p.vx * dt;
+
+        if (p.y > physH + 40) continue;
+
+        const drawX = p.x + Math.sin(t * p.swayFreq + p.phase) * p.swayAmp;
+        const fadeOut = curtainElapsed > 1.3 ? Math.max(0, 1 - (curtainElapsed - 1.3) / 0.8) : 1;
+
+        let r, g, b;
+        if (p.hueType < 0.45) {
+          r = 216; g = 180; b = 254;
+        } else if (p.hueType < 0.85) {
+          r = 232; g = 121; b = 249;
+        } else {
+          r = 245; g = 208; b = 254;
+        }
+
+        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${(0.92 * fadeOut).toFixed(2)})`;
+        ctx.fillText(p.char, drawX, p.y);
+      }
+    }
+
+    const ambientFontPx = Math.max(10, Math.round(cellH * 1.45));
+    ctx.font = `bold ${ambientFontPx}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
+    for (let i = 0; i < ambientPetals.length; i++) {
+      const p = ambientPetals[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+
+      const swayX = Math.sin(t * p.swayFreq + p.phase) * p.swayAmp;
+      let drawX = p.x + swayX;
+      let drawY = p.y;
+
+      if (p.y > physH + 20) {
+        p.y = -15;
+        p.x = Math.random() * physW;
+        drawY = p.y;
+      }
+      if (drawX < -25) {
+        p.x = physW + 20;
+        drawX = p.x;
+      }
+
+      if (pointer.active) {
+        const dx = drawX - pointer.x;
+        const dy = drawY - pointer.y;
+        const dist = Math.hypot(dx, dy);
+        const radius = 105 * dpr;
+        if (dist < radius) {
+          const f = 1 - dist / radius;
+          drawX += (dx / (dist + 1)) * f * 22 * dpr;
+          drawY += (dy / (dist + 1)) * f * 16 * dpr;
+        }
+      }
+
+      const twinkle = 0.55 + 0.45 * Math.sin(t * 2.2 + p.phase);
+      const alpha = p.alpha * twinkle;
+
+      let r, g, b;
+      if (p.hueType < 0.55) {
+        r = 216; g = 180; b = 254;
+      } else if (p.hueType < 0.85) {
+        r = 232; g = 121; b = 249;
+      } else {
+        r = 224; g = 231; b = 255;
+      }
+
+      ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(2)})`;
+      ctx.fillText(p.char, drawX, drawY);
+    }
+  }
+
+  let lastFrameTime = performance.now();
+
+  function render(now) {
+    const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+    lastFrameTime = now;
+    const t = now / 1000;
+
+    const physW = canvas.width;
+    const physH = canvas.height;
+
+    ctx.fillStyle = '#05040a';
+    ctx.fillRect(0, 0, physW, physH);
+
+    // Slight glyph overlap (+1px) so dense blossom clusters form rich, readable flower silhouettes
+    ctx.font = `bold ${cellH + 1}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
+    ctx.textBaseline = 'top';
+
+    let curtainElapsed = null;
+
+    if (videoReady && drawVideoCover()) {
+      if (revealStartTime === null) {
+        revealStartTime = now;
+        initCurtainPetals();
+      }
+      curtainElapsed = (now - revealStartTime) / 1000;
+
+      const wipeProgress = Math.min(1.25, curtainElapsed / 1.15);
+      const wipeY = wipeProgress * physH;
+
+      try {
+        const pixels = bCtx.getImageData(0, 0, cols, rows).data;
+
+        for (let y = 0; y < rows; y++) {
+          const baseY = y * cellH;
+          if (baseY > wipeY) continue;
+
+          const edgeFade = Math.min(1, (wipeY - baseY) / (cellH * 6));
+          const rowOff = y * cols * 4;
+
+          for (let x = 0; x < cols; x++) {
+            const idx = rowOff + x * 4;
+            let r = pixels[idx];
+            let g = pixels[idx + 1];
+            let b = pixels[idx + 2];
+
+            const lumRaw = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+            if (lumRaw < 0.04) continue;
+
+            const boosted = Math.min(1, Math.pow(lumRaw, 0.72) * 1.38);
+
+            const isPurple = (r > g * 1.15 && b > g * 1.15);
+            if (isPurple) {
+              r = Math.min(255, Math.round(r * 1.55 + 22 * boosted));
+              g = Math.min(255, Math.round(g * 1.15 + 8 * boosted));
+              b = Math.min(255, Math.round(b * 1.50 + 28 * boosted));
+            } else {
+              r = Math.min(255, Math.round(r * 1.28 + 10 * boosted));
+              g = Math.min(255, Math.round(g * 1.30 + 12 * boosted));
+              b = Math.min(255, Math.round(b * 1.42 + 18 * boosted));
+            }
+
+            const charIdx = Math.min(RAMP_LEN - 1, Math.max(1, Math.floor(boosted * RAMP_LEN)));
+            const ch = RAMP[charIdx];
+
+            let drawX = x * cellW;
+            let drawY = baseY;
+
+            let glow = 0;
+            if (pointer.active) {
+              const dx = drawX - pointer.x;
+              const dy = drawY - pointer.y;
+              const dist = Math.hypot(dx, dy);
+              const radius = 105 * dpr;
+              if (dist < radius) {
+                const f = 1 - dist / radius;
+                drawX += (dx / (dist + 1)) * f * 14 * dpr;
+                drawY += (dy / (dist + 1)) * f * 10 * dpr;
+                glow = f * 75;
+              }
+            }
+
+            const fr = Math.min(255, Math.round((r + glow * 0.85) * edgeFade));
+            const fg = Math.min(255, Math.round((g + glow * 0.45) * edgeFade));
+            const fb = Math.min(255, Math.round((b + glow * 1.0) * edgeFade));
+
+            if (fr < 8 && fg < 8 && fb < 8) continue;
+
+            ctx.fillStyle = `rgb(${fr},${fg},${fb})`;
+            ctx.fillText(ch, drawX, drawY);
+          }
+        }
+      } catch (err) {
+        videoReady = false;
+        fetchVideoAsBlob(VIDEO_URL);
+      }
+    }
+
+    renderPetals(t, dt, curtainElapsed);
+    renderSmoothWave(now);
+
+    requestAnimationFrame(render);
+  }
+
+  let blobFetching = false;
+  async function fetchVideoAsBlob(url) {
+    if (blobFetching) return;
+    blobFetching = true;
+    const attempts = [
+      url,
+      `https://corsproxy.io/?${encodeURIComponent(url)}`,
+      `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`
+    ];
+    for (let i = 0; i < attempts.length; i++) {
+      try {
+        const res = await fetch(attempts[i]);
+        if (!res.ok) continue;
+        const blob = await res.blob();
+        video.removeAttribute('crossorigin');
+        video.src = URL.createObjectURL(blob);
+        video.muted = true;
+        await video.play();
+        videoReady = true;
+        appendLog('syringa_vulgaris: stream ready [OK]', true);
+        return;
+      } catch (e) {}
+    }
+    blobFetching = false;
+  }
+
+  async function initVideo(url) {
+    try {
+      video.crossOrigin = "anonymous";
+      video.src = url;
+      video.muted = true;
+      await video.play();
+      videoReady = true;
+      appendLog('syringa_vulgaris: stream ready [OK]', true);
+      return;
+    } catch (e) {}
+
+    await fetchVideoAsBlob(url);
+  }
+
+  function unlockOnFirstInteraction() {
+    if (!audioUnlocked) {
+      audioUnlocked = true;
+      startAudioSmooth();
+    }
+    if (video.src && video.paused) {
+      video.muted = true;
+      video.play().then(() => {
+        videoReady = true;
+      }).catch(() => {});
+    }
+  }
+
+  window.addEventListener('pointermove', (e) => {
+    pointer.x = e.clientX * dpr;
+    pointer.y = e.clientY * dpr;
+    pointer.active = true;
+  });
+  window.addEventListener('pointerdown', (e) => {
+    pointer.x = e.clientX * dpr;
+    pointer.y = e.clientY * dpr;
+    pointer.active = true;
+    unlockOnFirstInteraction();
+  });
+  window.addEventListener('touchstart', unlockOnFirstInteraction, { passive: true });
+  window.addEventListener('keydown', unlockOnFirstInteraction, { once: true });
+  window.addEventListener('pointerleave', () => {
+    pointer.active = false;
+  });
+
+  // Console UI
+  const consoleWrap = document.getElementById('consoleWrap');
+  const consoleLog = document.getElementById('consoleLog');
+  const cmdInput = document.getElementById('cmd-input');
+  const btnToggle = document.getElementById('btnToggle');
+
+  function escapeHtml(str) {
+    return str.replace(/[&<>"']/g, (m) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[m]));
+  }
+
+  function appendLog(text, isAccent = false) {
+    const line = document.createElement('div');
+    line.className = 'log-line' + (isAccent ? ' accent' : '');
+    line.innerHTML = `<span class="prefix">$</span>${escapeHtml(text)}`;
+    consoleLog.appendChild(line);
+    consoleLog.scrollTop = consoleLog.scrollHeight;
+  }
+
+  btnToggle.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const isMin = consoleWrap.classList.toggle('minimized');
+    btnToggle.textContent = isMin ? 'console' : 'hide';
+  });
+
+  cmdInput.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    const raw = cmdInput.value.trim();
+    if (!raw) return;
+    cmdInput.value = '';
+
+    const cmd = raw.toLowerCase();
+    appendLog(raw);
+
+    if (cmd === 'play' || cmd === 'pause') {
+      toggleAudio();
+    } else if (cmd === 'clear') {
+      consoleLog.innerHTML = '';
+    } else {
+      appendLog(`>> ${raw}`, true);
+    }
+  });
+
+  window.addEventListener('resize', resize);
+  resize();
+  initVideo(VIDEO_URL);
+  startAudioSmooth();
+  requestAnimationFrame(render);
+})();
+</script>
+</body>
+</html>
